@@ -1,0 +1,952 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover" />
+  <meta name="description" content="Mysterious Jewels Arcane Match is a responsive HTML5 match-3 puzzle featuring arcane combos, cursed seals, multi-level progression, and portrait/landscape play." />
+  <meta name="keywords" content="mysterious jewels arcane match, match 3 game, arcane jewel puzzle, html5 gem game, swap and match puzzle, browser puzzle game, mobile match 3, combo match 3, cursed seals puzzle, portrait landscape game" />
+  <title>Mysterious Jewels Arcane Match — Match-3 Puzzle</title>
+  <!-- SEO Metadata: Mysterious Jewels Arcane Match | Swap arcane jewels, trigger prism cascades, break cursed seals, and beat escalating match-3 stages. -->
+  <style>
+    :root {
+      --bg-0: #070b14;
+      --bg-1: #10192d;
+      --panel: rgba(15, 23, 42, 0.88);
+      --border: rgba(148, 163, 184, 0.22);
+      --text: #f8fafc;
+      --muted: #94a3b8;
+      --accent: #38bdf8;
+      --gold: #fbbf24;
+      --danger: #f43f5e;
+      --ok: #34d399;
+    }
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; user-select: none; }
+    html, body {
+      margin: 0; width: 100%; height: 100%; overflow: hidden;
+      background: radial-gradient(circle at 50% 20%, var(--bg-1), var(--bg-0));
+      color: var(--text); font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+      touch-action: none;
+    }
+    #stage-wrap {
+      position: fixed; inset: 0;
+      display: flex; align-items: center; justify-content: center;
+      padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+    }
+    canvas {
+      display: block; border-radius: 14px;
+      box-shadow: 0 24px 70px rgba(0, 0, 0, 0.65);
+      touch-action: none;
+    }
+    .hud-bar {
+      position: fixed; top: 10px; left: 50%; transform: translateX(-50%);
+      display: flex; gap: 8px; align-items: center; z-index: 10;
+      background: var(--panel); border: 1px solid var(--border);
+      padding: 6px 10px; border-radius: 999px; backdrop-filter: blur(10px);
+      font-size: 13px; font-weight: 600;
+    }
+    .pill { padding: 3px 9px; border-radius: 999px; background: rgba(255,255,255,0.06); white-space: nowrap; }
+    .btn {
+      appearance: none; border: 1px solid var(--border); background: rgba(30,41,59,0.9);
+      color: var(--text); border-radius: 10px; padding: 8px 14px; font-weight: 700;
+      cursor: pointer; transition: transform 120ms ease, background 120ms ease;
+    }
+    .btn:active { transform: scale(0.96); }
+    .btn.primary { background: linear-gradient(135deg, #0284c7, #6366f1); border-color: transparent; }
+    .btn.gold { background: linear-gradient(135deg, #d97706, #f59e0b); color: #090d16; border-color: transparent; }
+    .overlay {
+      position: fixed; inset: 0; z-index: 20; display: none;
+      align-items: center; justify-content: center; padding: 16px;
+      background: rgba(3, 7, 18, 0.72); backdrop-filter: blur(6px);
+    }
+    .overlay.active { display: flex; }
+    .card {
+      width: min(420px, 94vw); background: var(--panel); border: 1px solid var(--border);
+      border-radius: 18px; padding: 22px; text-align: center; box-shadow: 0 20px 50px rgba(0,0,0,0.55);
+    }
+    .card h1, .card h2 { margin: 0 0 8px; letter-spacing: -0.02em; }
+    .card p { margin: 0 0 16px; color: var(--muted); font-size: 14px; line-height: 1.45; }
+    .row { display: flex; gap: 10px; justify-content: center; flex-wrap: wrap; }
+    .meter { font-size: 32px; font-weight: 800; color: var(--gold); margin: 8px 0 14px; }
+  </style>
+</head>
+<body>
+  <div class="hud-bar" id="hud">
+    <span class="pill" id="hud-lvl">Lv 1</span>
+    <span class="pill" id="hud-score">0</span>
+    <span class="pill" id="hud-target">Goal 1200</span>
+    <span class="pill" id="hud-moves">Moves 24</span>
+    <button class="btn" id="btn-mute" style="padding:4px 9px;font-size:12px;">SFX</button>
+    <button class="btn" id="btn-shake" style="padding:4px 9px;font-size:12px;">Shake</button>
+    <button class="btn" id="btn-pause" style="padding:4px 9px;font-size:12px;">Pause</button>
+  </div>
+
+  <div id="stage-wrap">
+    <canvas id="game-canvas" aria-label="Mysterious Jewels Arcane Match Game Board"></canvas>
+  </div>
+
+  <!-- TITLE -->
+  <div class="overlay active" id="ov-title">
+    <div class="card">
+      <h1>Mysterious Jewels Arcane Match</h1>
+      <p>Swap arcane jewels to form cascades, shatter Cursed Seals, and charge Prism combos.</p>
+      <div class="row">
+        <button class="btn primary" id="btn-start">Start Expedition</button>
+        <button class="btn" id="btn-levels">Levels</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- PAUSE -->
+  <div class="overlay" id="ov-pause">
+    <div class="card">
+      <h2>Paused</h2>
+      <p>Resume to trigger the GamePix resume ad hook and restore audio.</p>
+      <div class="row">
+        <button class="btn primary" id="btn-resume">Resume</button>
+        <button class="btn" id="btn-restart-pause">Restart</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- REVIVE (5s countdown) -->
+  <div class="overlay" id="ov-revive">
+    <div class="card">
+      <h2>Out of Moves</h2>
+      <p>Watch a rewarded ad to clear cursed pressure and gain +5 moves.</p>
+      <div class="meter" id="revive-timer">5</div>
+      <div class="row">
+        <button class="btn gold" id="btn-revive">Continue (Ad)</button>
+        <button class="btn" id="btn-decline-revive">End Run</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- LEVEL COMPLETE -->
+  <div class="overlay" id="ov-complete">
+    <div class="card">
+      <h2>Stage Cleared</h2>
+      <p id="complete-summary">Score: 0 • Best Combo: 1x</p>
+      <div class="row">
+        <button class="btn primary" id="btn-next">Next Stage</button>
+        <button class="btn" id="btn-replay-win">Replay</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- GAME OVER -->
+  <div class="overlay" id="ov-gameover">
+    <div class="card">
+      <h2>Expedition Ended</h2>
+      <p id="gameover-summary">Final Score: 0 • High Score: 0</p>
+      <div class="row">
+        <button class="btn primary" id="btn-retry">Replay</button>
+        <button class="btn" id="btn-home">Title</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- LEVEL SELECT -->
+  <div class="overlay" id="ov-levels">
+    <div class="card">
+      <h2>Select Stage</h2>
+      <p>Unlocked stages persist automatically.</p>
+      <div class="row" id="level-buttons" style="margin-bottom:14px;"></div>
+      <button class="btn" id="btn-close-levels">Back</button>
+    </div>
+  </div>
+
+  <script>
+  (() => {
+    "use strict";
+
+    // Background SEO structured hook (never rendered in UI)
+    const MetadataLayer = Object.freeze({
+      title: "Mysterious Jewels Arcane Match",
+      description: "Arcane match-3 puzzle with relic specials, cursed seals, combo multipliers, and GamePix SDK v3 lifecycle support.",
+      schemaVersion: 1
+    });
+
+    // 1. StateMachine
+    const STATES = Object.freeze([
+      "BOOT", "TITLE", "PLAYING", "PAUSED", "REVIVE_PROMPT", "AD_LOCKED", "LEVEL_COMPLETE", "GAME_OVER"
+    ]);
+    class StateMachine {
+      constructor(initial = "BOOT") {
+        this.current = initial;
+        this.listeners = new Set();
+      }
+      transition(next) {
+        if (!STATES.includes(next) || this.current === next) return;
+        const prev = this.current;
+        this.current = next;
+        for (const fn of this.listeners) {
+          try { fn(next, prev); } catch (_) {}
+        }
+      }
+      onChange(fn) { this.listeners.add(fn); return () => this.listeners.delete(fn); }
+    }
+
+    // 2. StorageService (versioned LocalStorage + memory fallback)
+    class StorageService {
+      constructor(key = "mysterious_jewels_arcane_match_save_v1") {
+        this.key = key;
+        this.mem = null;
+        this.data = this.load();
+      }
+      defaultSave() {
+        return {
+          version: 1,
+          highScore: 0,
+          bestCombo: 1,
+          unlockedLevel: 1,
+          revivesUsed: 0,
+          sessions: 0,
+          muted: false,
+          shake: true
+        };
+      }
+      migrate(raw) {
+        const base = this.defaultSave();
+        if (!raw || typeof raw !== "object") return base;
+        return {
+          version: 1,
+          highScore: Number.isFinite(+raw.highScore) ? Math.max(0, Math.floor(+raw.highScore)) : 0,
+          bestCombo: Number.isFinite(+raw.bestCombo) ? Math.max(1, Math.floor(+raw.bestCombo)) : 1,
+          unlockedLevel: Number.isFinite(+raw.unlockedLevel) ? Math.min(6, Math.max(1, Math.floor(+raw.unlockedLevel))) : 1,
+          revivesUsed: Number.isFinite(+raw.revivesUsed) ? Math.max(0, Math.floor(+raw.revivesUsed)) : 0,
+          sessions: Number.isFinite(+raw.sessions) ? Math.max(0, Math.floor(+raw.sessions)) : 0,
+          muted: Boolean(raw.muted),
+          shake: raw.shake !== undefined ? Boolean(raw.shake) : true
+        };
+      }
+      load() {
+        try {
+          const str = window.localStorage.getItem(this.key);
+          if (!str) return this.defaultSave();
+          return this.migrate(JSON.parse(str));
+        } catch (_) {
+          return this.migrate(this.mem);
+        }
+      }
+      save() {
+        try {
+          window.localStorage.setItem(this.key, JSON.stringify(this.data));
+        } catch (_) {
+          this.mem = { ...this.data };
+        }
+      }
+    }
+
+    // 3. AudioEngine (Web Audio synth + ducking + safe gesture unlock)
+    class AudioEngine {
+      constructor(storage) {
+        this.storage = storage;
+        this.ctx = null;
+        this.master = null;
+        this.ducked = false;
+      }
+      unlock() {
+        try {
+          if (!this.ctx) {
+            const Ctx = window.AudioContext || window.webkitAudioContext;
+            if (!Ctx) return;
+            this.ctx = new Ctx();
+            this.master = this.ctx.createGain();
+            this.master.connect(this.ctx.destination);
+          }
+          if (this.ctx.state === "suspended") this.ctx.resume().catch(() => {});
+          this.applyGain();
+        } catch (_) {}
+      }
+      setDucked(d) { this.ducked = Boolean(d); this.applyGain(); }
+      applyGain() {
+        if (!this.master || !this.ctx) return;
+        const target = this.storage.data.muted ? 0 : (this.ducked ? 0.05 : 0.25);
+        this.master.gain.setTargetAtTime(target, this.ctx.currentTime, 0.03);
+      }
+      playTone(freq, dur = 0.11, type = "triangle", gainVal = 0.35) {
+        if (this.storage.data.muted || this.ducked) return;
+        try {
+          if (!this.ctx || this.ctx.state !== "running") return;
+          const osc = this.ctx.createOscillator();
+          const g = this.ctx.createGain();
+          osc.type = type;
+          osc.frequency.setValueAtTime(freq, this.ctx.currentTime);
+          g.gain.setValueAtTime(gainVal, this.ctx.currentTime);
+          g.gain.exponentialRampToValueAtTime(0.001, this.ctx.currentTime + dur);
+          osc.connect(g); g.connect(this.master);
+          osc.start(); osc.stop(this.ctx.currentTime + dur);
+        } catch (_) {}
+      }
+      swap() { this.playTone(360, 0.07, "sine", 0.25); }
+      match(combo = 1) { this.playTone(440 + Math.min(combo, 6) * 75, 0.14, "triangle", 0.35); }
+      win() { [523, 659, 784, 1046].forEach((f, i) => setTimeout(() => this.playTone(f, 0.18, "triangle", 0.35), i * 80)); }
+      fail() { [310, 240, 180].forEach((f, i) => setTimeout(() => this.playTone(f, 0.2, "sawtooth", 0.22), i * 110)); }
+    }
+
+    // 4. AdBridge (GamePix SDK v3 production wrapper with timeouts & fallback)
+    class AdBridge {
+      constructor(audio) {
+        this.audio = audio;
+        this.ready = false;
+        this.init();
+      }
+      init() {
+        try {
+          window.GamePixConfig = { lifecycle: "manual" };
+          const s = document.createElement("script");
+          s.src = "https://integration.gamepix.com/sdk/v3/gamepix.sdk.js";
+          s.async = true;
+          s.onload = () => {
+            this.ready = Boolean(window.GamePix);
+            try {
+              if (window.GamePix?.events?.on) {
+                window.GamePix.events.on("pause", () => { this.audio.setDucked(true); });
+                window.GamePix.events.on("resume", () => { this.audio.setDucked(false); });
+              }
+              window.GamePix?.lifecycle?.loading?.(100);
+              window.GamePix?.lifecycle?.loaded?.()?.catch?.(() => {});
+            } catch (_) {}
+          };
+          s.onerror = () => { this.ready = false; };
+          document.head.appendChild(s);
+        } catch (_) {
+          this.ready = false;
+        }
+      }
+      gameStart() {
+        try { window.GamePix?.lifecycle?.gameStart?.(); } catch (_) {}
+      }
+      updateScore(score) {
+        try { window.GamePix?.updateScore?.(score); } catch (_) {}
+      }
+      updateLevel(level) {
+        try { window.GamePix?.updateLevel?.(level); } catch (_) {}
+      }
+      happyMoment() {
+        try { window.GamePix?.happyMoment?.(); } catch (_) {}
+      }
+      async interstitial(timeoutMs = 8000) {
+        this.audio.setDucked(true);
+        try {
+          const fn = window.GamePix?.ads?.interstitial || window.GamePix?.interstitialAd;
+          if (typeof fn !== "function") return { completed: true };
+          await Promise.race([
+            Promise.resolve().then(() => fn.call(window.GamePix)),
+            new Promise((r) => setTimeout(r, timeoutMs))
+          ]);
+          return { completed: true };
+        } catch (_) {
+          return { completed: false };
+        } finally {
+          this.audio.setDucked(false);
+        }
+      }
+      async reward(timeoutMs = 12000) {
+        this.audio.setDucked(true);
+        try {
+          const fn = window.GamePix?.ads?.reward || window.GamePix?.rewardAd;
+          if (typeof fn !== "function") return { rewarded: true };
+          const res = await Promise.race([
+            Promise.resolve().then(() => fn.call(window.GamePix)),
+            new Promise((resolve) => setTimeout(() => resolve({ success: false }), timeoutMs))
+          ]);
+          return { rewarded: Boolean(res && (res.success === true || res.rewarded === true)) };
+        } catch (_) {
+          return { rewarded: false };
+        } finally {
+          this.audio.setDucked(false);
+        }
+      }
+    }
+
+    // 5. PoolManager (pre-allocated particles & floating popups)
+    class PoolManager {
+      constructor(size = 180) {
+        this.particles = Array.from({ length: size }, () => ({ active: false, x: 0, y: 0, vx: 0, vy: 0, life: 0, maxLife: 1, color: "#fff", r: 4 }));
+        this.popups = Array.from({ length: 32 }, () => ({ active: false, x: 0, y: 0, vy: -40, life: 0, maxLife: 1, text: "", color: "#fbbf24" }));
+      }
+      spawnBurst(x, y, color, count = 10) {
+        let spawned = 0;
+        for (const p of this.particles) {
+          if (p.active) continue;
+          const a = (Math.PI * 2 * spawned) / count + Math.random() * 0.4;
+          const sp = 60 + Math.random() * 150;
+          p.active = true; p.x = x; p.y = y;
+          p.vx = Math.cos(a) * sp; p.vy = Math.sin(a) * sp;
+          p.life = 0; p.maxLife = 0.35 + Math.random() * 0.25;
+          p.color = color; p.r = 2.5 + Math.random() * 3;
+          if (++spawned >= count) break;
+        }
+      }
+      spawnPopup(x, y, text, color = "#fbbf24") {
+        for (const pop of this.popups) {
+          if (pop.active) continue;
+          pop.active = true; pop.x = x; pop.y = y; pop.vy = -48;
+          pop.life = 0; pop.maxLife = 0.85; pop.text = text; pop.color = color;
+          break;
+        }
+      }
+      update(dt) {
+        for (const p of this.particles) {
+          if (!p.active) continue;
+          p.life += dt;
+          if (p.life >= p.maxLife) { p.active = false; continue; }
+          p.x += p.vx * dt; p.y += p.vy * dt; p.vy += 260 * dt;
+        }
+        for (const pop of this.popups) {
+          if (!pop.active) continue;
+          pop.life += dt;
+          if (pop.life >= pop.maxLife) { pop.active = false; continue; }
+          pop.y += pop.vy * dt;
+        }
+      }
+    }
+
+    // 6. LevelLoader (data-driven stages)
+    const LEVELS = Object.freeze([
+      { level: 1, rows: 7, cols: 7, types: 5, moves: 24, target: 1200, seals: [[3, 3]] },
+      { level: 2, rows: 7, cols: 7, types: 5, moves: 22, target: 2000, seals: [[2, 2], [4, 4]] },
+      { level: 3, rows: 8, cols: 7, types: 6, moves: 24, target: 3200, seals: [[1, 3], [3, 1], [3, 5], [5, 3]] },
+      { level: 4, rows: 8, cols: 8, types: 6, moves: 26, target: 4600, seals: [[2, 2], [2, 5], [5, 2], [5, 5]] },
+      { level: 5, rows: 8, cols: 8, types: 6, moves: 25, target: 6200, seals: [[3, 3], [3, 4], [4, 3], [4, 4]] },
+      { level: 6, rows: 8, cols: 8, types: 6, moves: 28, target: 8500, seals: [[1, 1], [1, 6], [6, 1], [6, 6], [3, 3], [4, 4]] }
+    ]);
+    const LevelLoader = {
+      get(n) {
+        const idx = Math.min(LEVELS.length - 1, Math.max(0, (n | 0) - 1));
+        return LEVELS[idx];
+      }
+    };
+
+    // 7. Simulation (Match-3 core + specials + cursed seals)
+    const PALETTE = ["#f59e0b", "#38bdf8", "#34d399", "#fb923c", "#f43f5e", "#a78bfa"];
+    class Simulation {
+      constructor(audio, pool, storage, ad) {
+        this.audio = audio; this.pool = pool; this.storage = storage; this.ad = ad;
+        this.levelData = LevelLoader.get(1);
+        this.grid = [];
+        this.seals = [];
+        this.selected = null;
+        this.score = 0;
+        this.moves = 24;
+        this.combo = 1;
+        this.bestCombo = 1;
+        this.busy = false;
+        this.hitStop = 0;
+        this.shakeTime = 0;
+        this.shakeMag = 0;
+      }
+      loadLevel(lvlNum) {
+        this.levelData = LevelLoader.get(lvlNum);
+        const { rows, cols, types, moves, seals } = this.levelData;
+        this.score = 0;
+        this.moves = moves;
+        this.combo = 1;
+        this.bestCombo = 1;
+        this.selected = null;
+        this.busy = false;
+        this.seals = Array.from({ length: rows }, () => Array(cols).fill(0));
+        for (const [r, c] of seals) {
+          if (this.seals[r] && this.seals[r][c] !== undefined) this.seals[r][c] = 1;
+        }
+        this.grid = Array.from({ length: rows }, () => Array(cols).fill(null));
+        for (let r = 0; r < rows; r++) {
+          for (let c = 0; c < cols; c++) {
+            let t = Math.floor(Math.random() * types);
+            while ((c >= 2 && this.grid[r][c - 1]?.type === t && this.grid[r][c - 2]?.type === t) ||
+                   (r >= 2 && this.grid[r - 1][c]?.type === t && this.grid[r - 2][c]?.type === t)) {
+              t = (t + 1) % types;
+            }
+            this.grid[r][c] = { type: t, special: null, scale: 1 };
+          }
+        }
+        this.ad.updateLevel(this.levelData.level);
+        this.ad.updateScore(0);
+      }
+      grantReviveBonus() {
+        this.moves += 5;
+        const { rows, cols } = this.levelData;
+        for (let r = 0; r < rows; r++) {
+          for (let c = 0; c < cols; c++) {
+            if (this.seals[r][c] > 0) this.seals[r][c] = 0;
+          }
+        }
+      }
+      inBounds(r, c) { return r >= 0 && r < this.levelData.rows && c >= 0 && c < this.levelData.cols; }
+      async trySwap(r1, c1, r2, c2) {
+        if (this.busy || !this.inBounds(r1, c1) || !this.inBounds(r2, c2)) return;
+        if (Math.abs(r1 - r2) + Math.abs(c1 - c2) !== 1) return;
+        this.busy = true;
+        this.audio.swap();
+        this.swapCells(r1, c1, r2, c2);
+        const matches = this.findMatches();
+        if (matches.cells.size === 0) {
+          await this.sleep(140);
+          this.swapCells(r1, c1, r2, c2);
+          this.busy = false;
+          return;
+        }
+        this.moves = Math.max(0, this.moves - 1);
+        this.combo = 1;
+        await this.resolveCascades(matches);
+        this.busy = false;
+        this.checkEnd();
+      }
+      swapCells(r1, c1, r2, c2) {
+        const tmp = this.grid[r1][c1];
+        this.grid[r1][c1] = this.grid[r2][c2];
+        this.grid[r2][c2] = tmp;
+      }
+      findMatches() {
+        const { rows, cols } = this.levelData;
+        const cells = new Set();
+        const specials = [];
+        // Horizontal
+        for (let r = 0; r < rows; r++) {
+          let c = 0;
+          while (c < cols) {
+            const tile = this.grid[r][c];
+            if (!tile) { c++; continue; }
+            let end = c + 1;
+            while (end < cols && this.grid[r][end]?.type === tile.type) end++;
+            const len = end - c;
+            if (len >= 3) {
+              for (let k = c; k < end; k++) cells.add(`${r},${k}`);
+              if (len >= 4) specials.push({ r, c: c + 1, type: tile.type, kind: len >= 5 ? "core" : "ray" });
+            }
+            c = end;
+          }
+        }
+        // Vertical
+        for (let c = 0; c < cols; c++) {
+          let r = 0;
+          while (r < rows) {
+            const tile = this.grid[r][c];
+            if (!tile) { r++; continue; }
+            let end = r + 1;
+            while (end < rows && this.grid[end][c]?.type === tile.type) end++;
+            const len = end - r;
+            if (len >= 3) {
+              for (let k = r; k < end; k++) cells.add(`${k},${c}`);
+              if (len >= 4) specials.push({ r: r + 1, c, type: tile.type, kind: len >= 5 ? "core" : "ray" });
+            }
+            r = end;
+          }
+        }
+        return { cells, specials };
+      }
+      async resolveCascades(initial) {
+        let current = initial;
+        while (current.cells.size > 0) {
+          const cleared = current.cells.size;
+          const pts = cleared * 60 * this.combo;
+          this.score += pts;
+          if (this.combo > this.bestCombo) this.bestCombo = this.combo;
+          if (this.combo >= 2) this.ad.happyMoment();
+          this.audio.match(this.combo);
+          this.hitStop = Math.min(0.06, 0.02 + this.combo * 0.008);
+          if (this.storage.data.shake) { this.shakeTime = 0.16; this.shakeMag = 4 + this.combo * 1.5; }
+
+          for (const key of current.cells) {
+            const [r, c] = key.split(",").map(Number);
+            const tile = this.grid[r][c];
+            const color = tile ? PALETTE[tile.type % PALETTE.length] : "#fff";
+            if (this.seals[r][c] > 0) { this.seals[r][c] = 0; this.score += 120; }
+            this.grid[r][c] = null;
+            this.pool.spawnBurst(c, r, color, 8);
+          }
+          for (const sp of current.specials) {
+            if (this.inBounds(sp.r, sp.c)) {
+              this.grid[sp.r][sp.c] = { type: sp.type, special: sp.kind, scale: 1.2 };
+            }
+          }
+          const mid = [...current.cells][0]?.split(",").map(Number);
+          if (mid) this.pool.spawnPopup(mid[1], mid[0], `+${pts}`, this.combo > 1 ? "#38bdf8" : "#fbbf24");
+          this.ad.updateScore(this.score);
+
+          await this.sleep(160);
+          this.applyGravityAndRefill();
+          await this.sleep(150);
+          this.combo += 1;
+          current = this.findMatches();
+        }
+      }
+      applyGravityAndRefill() {
+        const { rows, cols, types } = this.levelData;
+        for (let c = 0; c < cols; c++) {
+          let write = rows - 1;
+          for (let r = rows - 1; r >= 0; r--) {
+            if (this.grid[r][c] !== null) {
+              this.grid[write][c] = this.grid[r][c];
+              if (write !== r) this.grid[r][c] = null;
+              write--;
+            }
+          }
+          for (let r = write; r >= 0; r--) {
+            this.grid[r][c] = { type: Math.floor(Math.random() * types), special: null, scale: 1 };
+          }
+        }
+      }
+      checkEnd() {
+        const remainingSeals = this.seals.flat().reduce((a, b) => a + b, 0);
+        if (this.score >= this.levelData.target && remainingSeals === 0) {
+          this.onStageComplete?.();
+        } else if (this.moves <= 0) {
+          this.onOutOfMoves?.();
+        }
+      }
+      sleep(ms) { return new Promise((r) => setTimeout(r, ms)); }
+    }
+
+    // 8. Renderer (Auto-Fit DPR + 850x450 / 620x349 aspect framing)
+    class Renderer {
+      constructor(canvas, sim, pool) {
+        this.canvas = canvas;
+        this.ctx = canvas.getContext("2d");
+        this.sim = sim;
+        this.pool = pool;
+        this.boardRect = { x: 0, y: 0, size: 320, cell: 40 };
+        this.resize();
+      }
+      resize() {
+        const vw = window.innerWidth;
+        const vh = window.innerHeight;
+        const profile = vw >= 820 ? { w: 850, h: 450 } : { w: 620, h: 349 };
+        const scale = Math.min((vw - 20) / profile.w, (vh - 76) / profile.h);
+        const cssW = Math.max(280, Math.floor(profile.w * scale));
+        const cssH = Math.max(220, Math.floor(profile.h * scale));
+        const dpr = Math.min(window.devicePixelRatio || 1, 2);
+
+        this.canvas.style.width = cssW + "px";
+        this.canvas.style.height = cssH + "px";
+        this.canvas.width = Math.floor(cssW * dpr);
+        this.canvas.height = Math.floor(cssH * dpr);
+        this.ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        this.cssW = cssW; this.cssH = cssH;
+
+        const { rows, cols } = this.sim.levelData;
+        const pad = 16;
+        const cell = Math.floor(Math.min((cssW - pad * 2) / cols, (cssH - pad * 2) / rows));
+        const bw = cell * cols;
+        const bh = cell * rows;
+        this.boardRect = { x: Math.floor((cssW - bw) / 2), y: Math.floor((cssH - bh) / 2), bw, bh, cell };
+      }
+      draw() {
+        const ctx = this.ctx;
+        const { cssW, cssH, boardRect } = this;
+        const { rows, cols } = this.sim.levelData;
+        ctx.clearRect(0, 0, cssW, cssH);
+
+        ctx.save();
+        if (this.sim.shakeTime > 0) {
+          const dx = (Math.random() - 0.5) * this.sim.shakeMag * 2;
+          const dy = (Math.random() - 0.5) * this.sim.shakeMag * 2;
+          ctx.translate(dx, dy);
+        }
+
+        // Board backdrop
+        ctx.fillStyle = "rgba(15, 23, 42, 0.78)";
+        ctx.beginPath();
+        ctx.roundRect(boardRect.x - 8, boardRect.y - 8, boardRect.bw + 16, boardRect.bh + 16, 14);
+        ctx.fill();
+
+        for (let r = 0; r < rows; r++) {
+          for (let c = 0; c < cols; c++) {
+            const x = boardRect.x + c * boardRect.cell;
+            const y = boardRect.y + r * boardRect.cell;
+            ctx.fillStyle = (r + c) % 2 === 0 ? "rgba(30,41,59,0.65)" : "rgba(15,23,42,0.65)";
+            ctx.fillRect(x + 2, y + 2, boardRect.cell - 4, boardRect.cell - 4);
+
+            const tile = this.sim.grid[r]?.[c];
+            if (tile) {
+              const color = PALETTE[tile.type % PALETTE.length];
+              const rad = boardRect.cell * 0.34;
+              ctx.fillStyle = color;
+              ctx.beginPath();
+              ctx.arc(x + boardRect.cell / 2, y + boardRect.cell / 2, rad, 0, Math.PI * 2);
+              ctx.fill();
+
+              if (tile.special) {
+                ctx.strokeStyle = "#ffffff";
+                ctx.lineWidth = 2.5;
+                ctx.stroke();
+              }
+            }
+            if (this.sim.seals[r]?.[c] > 0) {
+              ctx.strokeStyle = "rgba(251, 191, 36, 0.85)";
+              ctx.lineWidth = 2;
+              ctx.strokeRect(x + 4, y + 4, boardRect.cell - 8, boardRect.cell - 8);
+            }
+          }
+        }
+
+        if (this.sim.selected) {
+          const { r, c } = this.sim.selected;
+          ctx.strokeStyle = "#38bdf8";
+          ctx.lineWidth = 3;
+          ctx.strokeRect(boardRect.x + c * boardRect.cell + 2, boardRect.y + r * boardRect.cell + 2, boardRect.cell - 4, boardRect.cell - 4);
+        }
+
+        // Particles
+        for (const p of this.pool.particles) {
+          if (!p.active) continue;
+          const alpha = Math.max(0, 1 - p.life / p.maxLife);
+          ctx.globalAlpha = alpha;
+          ctx.fillStyle = p.color;
+          ctx.beginPath();
+          ctx.arc(boardRect.x + p.x * boardRect.cell + boardRect.cell / 2, boardRect.y + p.y * boardRect.cell + boardRect.cell / 2, p.r, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        ctx.globalAlpha = 1;
+
+        // Popups
+        ctx.font = "700 14px system-ui, sans-serif";
+        ctx.textAlign = "center";
+        for (const pop of this.pool.popups) {
+          if (!pop.active) continue;
+          ctx.globalAlpha = Math.max(0, 1 - pop.life / pop.maxLife);
+          ctx.fillStyle = pop.color;
+          ctx.fillText(pop.text, boardRect.x + pop.x * boardRect.cell + boardRect.cell / 2, boardRect.y + pop.y * boardRect.cell + boardRect.cell / 2);
+        }
+        ctx.globalAlpha = 1;
+        ctx.restore();
+      }
+    }
+
+    // 9. App Orchestrator
+    const storage = new StorageService();
+    const audio = new AudioEngine(storage);
+    const ad = new AdBridge(audio);
+    const pool = new PoolManager();
+    const sim = new Simulation(audio, pool, storage, ad);
+    const fsm = new StateMachine("BOOT");
+    const canvas = document.getElementById("game-canvas");
+    const renderer = new Renderer(canvas, sim, pool);
+
+    const overlays = {
+      TITLE: document.getElementById("ov-title"),
+      PAUSED: document.getElementById("ov-pause"),
+      REVIVE_PROMPT: document.getElementById("ov-revive"),
+      LEVEL_COMPLETE: document.getElementById("ov-complete"),
+      GAME_OVER: document.getElementById("ov-gameover")
+    };
+    const levelsOverlay = document.getElementById("ov-levels");
+
+    function syncHUD() {
+      document.getElementById("hud-lvl").textContent = `Lv ${sim.levelData.level}`;
+      document.getElementById("hud-score").textContent = `${sim.score}`;
+      document.getElementById("hud-target").textContent = `Goal ${sim.levelData.target}`;
+      document.getElementById("hud-moves").textContent = `Moves ${sim.moves}`;
+      document.getElementById("btn-mute").textContent = storage.data.muted ? "Muted" : "SFX";
+      document.getElementById("btn-shake").textContent = storage.data.shake ? "Shake:On" : "Shake:Off";
+    }
+
+    function showOverlay(state) {
+      Object.entries(overlays).forEach(([k, el]) => el.classList.toggle("active", k === state));
+    }
+
+    let reviveInterval = null;
+    function clearReviveTimer() {
+      if (reviveInterval) { clearInterval(reviveInterval); reviveInterval = null; }
+    }
+
+    function enterGameOver() {
+      clearReviveTimer();
+      storage.data.highScore = Math.max(storage.data.highScore, sim.score);
+      storage.data.bestCombo = Math.max(storage.data.bestCombo, sim.bestCombo);
+      storage.save();
+      audio.fail();
+      document.getElementById("gameover-summary").textContent = `Final Score: ${sim.score} • High Score: ${storage.data.highScore}`;
+      fsm.transition("GAME_OVER");
+    }
+
+    sim.onStageComplete = () => {
+      storage.data.highScore = Math.max(storage.data.highScore, sim.score);
+      storage.data.bestCombo = Math.max(storage.data.bestCombo, sim.bestCombo);
+      storage.data.unlockedLevel = Math.min(LEVELS.length, Math.max(storage.data.unlockedLevel, sim.levelData.level + 1));
+      storage.save();
+      audio.win();
+      document.getElementById("complete-summary").textContent = `Score: ${sim.score} • Best Combo: ${sim.bestCombo}x`;
+      fsm.transition("LEVEL_COMPLETE");
+    };
+
+    sim.onOutOfMoves = () => {
+      clearReviveTimer();
+      let left = 5;
+      document.getElementById("revive-timer").textContent = String(left);
+      fsm.transition("REVIVE_PROMPT");
+      reviveInterval = setInterval(() => {
+        left -= 1;
+        document.getElementById("revive-timer").textContent = String(Math.max(0, left));
+        if (left <= 0) enterGameOver();
+      }, 1000);
+    };
+
+    fsm.onChange((next) => {
+      showOverlay(next);
+      syncHUD();
+    });
+
+    function startStage(lvl) {
+      audio.unlock();
+      sim.loadLevel(lvl);
+      storage.data.sessions += 1;
+      storage.save();
+      ad.gameStart();
+      fsm.transition("PLAYING");
+      renderer.resize();
+    }
+
+    // UI Controls
+    document.getElementById("btn-start").onclick = () => startStage(storage.data.unlockedLevel);
+    document.getElementById("btn-pause").onclick = () => { if (fsm.current === "PLAYING") fsm.transition("PAUSED"); };
+    document.getElementById("btn-resume").onclick = async () => {
+      fsm.transition("AD_LOCKED");
+      await ad.interstitial();
+      audio.unlock();
+      fsm.transition("PLAYING");
+    };
+    document.getElementById("btn-restart-pause").onclick = () => startStage(sim.levelData.level);
+    document.getElementById("btn-decline-revive").onclick = enterGameOver;
+    document.getElementById("btn-revive").onclick = async () => {
+      clearReviveTimer();
+      fsm.transition("AD_LOCKED");
+      const { rewarded } = await ad.reward();
+      if (rewarded) {
+        storage.data.revivesUsed += 1;
+        storage.save();
+        sim.grantReviveBonus();
+        fsm.transition("PLAYING");
+      } else {
+        enterGameOver();
+      }
+    };
+    document.getElementById("btn-next").onclick = () => startStage(Math.min(LEVELS.length, sim.levelData.level + 1));
+    document.getElementById("btn-replay-win").onclick = () => startStage(sim.levelData.level);
+    document.getElementById("btn-retry").onclick = () => startStage(sim.levelData.level);
+    document.getElementById("btn-home").onclick = () => fsm.transition("TITLE");
+
+    document.getElementById("btn-mute").onclick = () => {
+      audio.unlock();
+      storage.data.muted = !storage.data.muted;
+      storage.save();
+      audio.applyGain();
+      syncHUD();
+    };
+    document.getElementById("btn-shake").onclick = () => {
+      storage.data.shake = !storage.data.shake;
+      storage.save();
+      syncHUD();
+    };
+
+    document.getElementById("btn-levels").onclick = () => {
+      const wrap = document.getElementById("level-buttons");
+      wrap.innerHTML = "";
+      for (const lv of LEVELS) {
+        const b = document.createElement("button");
+        b.className = "btn";
+        b.textContent = `Lv ${lv.level}`;
+        b.disabled = lv.level > storage.data.unlockedLevel;
+        b.onclick = () => { levelsOverlay.classList.remove("active"); startStage(lv.level); };
+        wrap.appendChild(b);
+      }
+      levelsOverlay.classList.add("active");
+    };
+    document.getElementById("btn-close-levels").onclick = () => levelsOverlay.classList.remove("active");
+
+    // InputController (pointer + drag + keyboard)
+    let dragStart = null;
+    function cellFromClient(clientX, clientY) {
+      const rect = canvas.getBoundingClientRect();
+      const x = clientX - rect.left;
+      const y = clientY - rect.top;
+      const { boardRect } = renderer;
+      const c = Math.floor((x - boardRect.x) / boardRect.cell);
+      const r = Math.floor((y - boardRect.y) / boardRect.cell);
+      return sim.inBounds(r, c) ? { r, c } : null;
+    }
+
+    canvas.addEventListener("pointerdown", (e) => {
+      if (fsm.current !== "PLAYING" || sim.busy) return;
+      audio.unlock();
+      const cell = cellFromClient(e.clientX, e.clientY);
+      if (!cell) return;
+      dragStart = cell;
+      if (sim.selected) {
+        const dr = Math.abs(sim.selected.r - cell.r);
+        const dc = Math.abs(sim.selected.c - cell.c);
+        if (dr + dc === 1) {
+          const prev = sim.selected;
+          sim.selected = null;
+          sim.trySwap(prev.r, prev.c, cell.r, cell.c);
+          return;
+        }
+      }
+      sim.selected = cell;
+    });
+
+    canvas.addEventListener("pointermove", (e) => {
+      if (!dragStart || fsm.current !== "PLAYING" || sim.busy) return;
+      const cell = cellFromClient(e.clientX, e.clientY);
+      if (!cell) return;
+      const dr = cell.r - dragStart.r;
+      const dc = cell.c - dragStart.c;
+      if (Math.abs(dr) + Math.abs(dc) === 1) {
+        const from = dragStart;
+        dragStart = null;
+        sim.selected = null;
+        sim.trySwap(from.r, from.c, cell.r, cell.c);
+      }
+    });
+
+    window.addEventListener("pointerup", () => { dragStart = null; });
+    window.addEventListener("keydown", (e) => {
+      if (["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", " "].includes(e.key)) e.preventDefault();
+      if (e.key === "Escape" && fsm.current === "PLAYING") fsm.transition("PAUSED");
+      if (!sim.selected || fsm.current !== "PLAYING" || sim.busy) return;
+      const { r, c } = sim.selected;
+      const map = { ArrowUp: [-1, 0], ArrowDown: [1, 0], ArrowLeft: [0, -1], ArrowRight: [0, 1] };
+      const delta = map[e.key];
+      if (delta) {
+        sim.selected = null;
+        sim.trySwap(r, c, r + delta[0], c + delta[1]);
+      }
+    });
+
+    // ResizeObserver & orientation auto-pause
+    let resizeTimer = null;
+    const ro = new ResizeObserver(() => {
+      if (fsm.current === "PLAYING") fsm.transition("PAUSED");
+      clearTimeout(resizeTimer);
+      resizeTimer = setTimeout(() => renderer.resize(), 120);
+    });
+    ro.observe(document.body);
+    window.addEventListener("orientationchange", () => {
+      if (fsm.current === "PLAYING") fsm.transition("PAUSED");
+      setTimeout(() => renderer.resize(), 180);
+    });
+
+    // Deterministic GameLoop
+    let lastTime = performance.now();
+    function loop(now) {
+      const dt = Math.min(0.05, Math.max(0, (now - lastTime) / 1000));
+      lastTime = now;
+
+      if (sim.hitStop > 0) {
+        sim.hitStop = Math.max(0, sim.hitStop - dt);
+      } else if (fsm.current === "PLAYING") {
+        pool.update(dt);
+        if (sim.shakeTime > 0) sim.shakeTime = Math.max(0, sim.shakeTime - dt);
+      }
+      renderer.draw();
+      syncHUD();
+      requestAnimationFrame(loop);
+    }
+
+    fsm.transition("TITLE");
+    requestAnimationFrame(loop);
+  })();
+  </script>
+</body>
+</html>
